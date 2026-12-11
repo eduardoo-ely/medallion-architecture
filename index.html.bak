@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrecadação Tributária no Brasil — Análise de Dados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#12263a;--mut:#5b6b7b;--line:#dbe2e8;--pri:#0f6b6b;--pri2:#e3f1f0;--acc:#c98a1b;--neg:#b3412e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Source Sans 3',system-ui,sans-serif}
+h1,h2,h3{font-family:'Source Serif 4',Georgia,serif;font-weight:600;margin:0;line-height:1.25}
+h3{font-size:1.08rem;margin-bottom:10px}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+nav{background:var(--ink);color:#cfd9e3;padding:26px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:22px}
+nav h1{color:#fff;font-size:1.2rem}
+nav p{margin:6px 0 0;font-size:.82rem;color:#93a4b5}
+#tabs{display:flex;flex-direction:column;gap:2px}
+#tabs button{all:unset;cursor:pointer;padding:9px 12px;border-radius:6px;font-size:.92rem;border-left:3px solid transparent}
+#tabs button:hover{background:#1b3550}
+#tabs button.on{background:#1b3550;color:#fff;border-left-color:var(--acc);font-weight:600}
+#tabs button:focus-visible,.btn:focus-within{outline:2px solid var(--acc)}
+.src{margin-top:auto;font-size:.8rem;color:#93a4b5}
+.btn{display:inline-block;cursor:pointer;background:#1b3550;color:#fff;padding:8px 12px;border-radius:6px;margin-bottom:8px;font-size:.85rem}
+main{padding:28px 34px 60px;min-width:0}
+.top{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:flex-end;margin-bottom:20px}
+.top h2{font-size:1.65rem}.top p{margin:4px 0 0;color:var(--mut);max-width:640px}
+#scopebar{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--mut)}
+select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:18px;min-width:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:18px}.g2>.card{margin-bottom:0}.g2{margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--pri);border-radius:8px;padding:13px 15px}
+.kpi small{display:block;color:var(--mut);font-size:.8rem}
+.kpi b{display:block;font-size:1.3rem;font-variant-numeric:tabular-nums;margin:2px 0}
+.kpi span{font-size:.78rem;color:var(--mut)}
+.cv{position:relative;height:340px}.cv.s{height:280px}
+table{width:100%;border-collapse:collapse;font-size:.88rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left}
+th{background:#f6f8fa;font-weight:600;color:var(--mut);font-size:.8rem}
+.num td:not(:first-child),.num th:not(:first-child){text-align:right}
+.scr{max-height:320px;overflow:auto}.wide{overflow-x:auto}
+.note{background:var(--pri2);border-left:4px solid var(--pri);padding:13px 16px;border-radius:0 8px 8px 0;margin-bottom:18px}
+.note b{display:block;margin-bottom:3px}
+.sub{color:var(--mut);font-size:.85rem;margin:-4px 0 10px}
+ul{margin:0;padding-left:20px}li{margin-bottom:6px}
+.ok{color:var(--pri);font-weight:600}.warn{color:var(--acc);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px;font-size:.88rem}
+#empty{max-width:640px}
+@media(max-width:900px){
+ .app{grid-template-columns:1fr}
+ nav{position:static;height:auto;gap:14px}
+ #tabs{flex-direction:row;overflow-x:auto}#tabs button{white-space:nowrap}
+ main{padding:20px 14px 50px}.g2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<nav>
+  <div><h1>Arrecadação tributária no Brasil</h1><p>Análise exploratória de dados</p></div>
+  <div id="tabs"></div>
+  <div class="src">
+    <label class="btn">Carregar outra planilha<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></label>
+    <div id="st">Aguardando dados…</div>
+  </div>
+</nav>
+<main>
+  <div id="empty" class="card" style="display:none"></div>
+  <div id="content" style="display:none">
+    <div class="top">
+      <div><h2 id="ttl"></h2><p id="sub"></p></div>
+      <div id="scopebar"><label for="scope">Unidade de análise</label><select id="scope"></select></div>
+    </div>
+
+    <section id="t1">
+      <div class="g2">
+        <div class="card">
+          <h3>Contexto</h3>
+          <p>A arrecadação tributária financia saúde, educação, segurança, infraestrutura e assistência social, e reúne tributos administrados pela União, pelos estados e pelos municípios.</p>
+          <p>Em tabelas isoladas, é difícil enxergar tendências, diferenças regionais e mudanças relevantes. Este painel transforma a série de arrecadação por Unidade da Federação (UF) em indicadores e gráficos.</p>
+          <p class="sub" style="margin:0">Grupo: Gabriel Fernando Simon, Paulo Henrique Garbo, Gustavo Henrique Telo e Eduardo de Paula.</p>
+        </div>
+        <div class="card">
+          <h3>Objetivos</h3>
+          <ul>
+            <li>Organizar os dados de arrecadação tributária brasileira.</li>
+            <li>Analisar a evolução da arrecadação ao longo dos anos.</li>
+            <li>Identificar os principais tributos e sua participação no total.</li>
+            <li>Comparar estados e regiões, apontando diferenças e padrões.</li>
+            <li>Calcular indicadores: total, crescimento percentual e participação por tributo.</li>
+            <li>Identificar tendências e variações no período.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="kpis" id="k1"></div>
+      <div class="card"><h3>Base de dados</h3><div id="src1"></div></div>
+    </section>
+
+    <section id="t2">
+      <div class="card"><h3>Verificações de qualidade</h3><div class="wide" id="qa"></div></div>
+      <div class="g2">
+        <div class="card"><h3>Transformações aplicadas</h3><ul id="tr"></ul></div>
+        <div class="card"><h3>Agrupamento das colunas de tributos</h3><div class="wide" id="famtbl"></div></div>
+      </div>
+    </section>
+
+    <section id="t3">
+      <div class="kpis" id="k3"></div>
+      <div class="card"><h3>Evolução anual da arrecadação</h3><p class="sub">Anos com menos de 12 meses aparecem em tom claro e ficam fora da linha de tendência e das variações.</p><div class="cv"><canvas id="cA"></canvas></div></div>
+      <div class="g2">
+        <div class="card"><h3>Dez maiores UFs (participação no total)</h3><div class="cv"><canvas id="cU"></canvas></div></div>
+        <div class="card"><h3>Participação por grupo de tributo</h3><div class="cv"><canvas id="cF"></canvas></div></div>
+      </div>
+      <div class="g2">
+        <div class="card"><h3>Arrecadação por região</h3><div class="wide" id="regtbl"></div></div>
+        <div class="card"><h3>Série anual</h3><div class="scr" id="anotbl"></div></div>
+      </div>
+    </section>
+
+    <section id="t4">
+      <div class="note" id="n4"></div>
+      <div class="kpis" id="k4"></div>
+      <div class="g2">
+        <div class="card"><h3>Média e mediana por região</h3><div class="cv s"><canvas id="cP"></canvas></div></div>
+        <div class="card"><h3>Resumo por região</h3><div class="wide" id="regpos"></div></div>
+      </div>
+    </section>
+
+    <section id="t5">
+      <div class="note" id="n5"></div>
+      <div class="kpis" id="k5"></div>
+      <div class="card"><h3>Dispersão dos valores mensais por UF</h3><p class="sub">Cada ponto é um mês de uma UF (escala logarítmica; valores iguais ou menores que zero não aparecem). UFs ordenadas pela arrecadação total.</p><div class="cv"><canvas id="cS"></canvas></div></div>
+      <div class="g2">
+        <div class="card"><h3>Média × desvio-padrão mensal por UF</h3><p class="sub">Pontos acima da linha tracejada têm desvio maior que a média (CV acima de 100%).</p><div class="cv s"><canvas id="cM"></canvas></div></div>
+        <div class="card"><h3>Variabilidade por região</h3><div class="wide" id="regdis"></div></div>
+      </div>
+    </section>
+
+    <section id="t6">
+      <div class="note" id="n6"></div>
+      <div class="g2">
+        <div class="card"><h3>Histograma (classes em escala logarítmica)</h3><div class="cv s"><canvas id="cH"></canvas></div></div>
+        <div class="card"><h3>Tabela de frequência</h3><div class="scr" id="freq"></div></div>
+      </div>
+      <div class="card"><h3>Valores atípicos (critério de Tukey)</h3><p class="sub" id="fence"></p><div class="wide" id="outs"></div></div>
+    </section>
+
+    <section id="t7">
+      <div class="note" id="n7"></div>
+      <div class="card">
+        <h3>Diagrama de dispersão entre duas variáveis</h3>
+        <div class="row">
+          <label>Eixo X <select id="px"></select></label>
+          <label>Eixo Y <select id="py"></select></label>
+          <label><input type="checkbox" id="plog" checked> Escala logarítmica</label>
+        </div>
+        <div class="cv"><canvas id="cR"></canvas></div>
+        <div class="kpis" id="k7" style="margin:16px 0 0"></div>
+      </div>
+      <div class="g2">
+        <div class="card"><h3>Matriz de correlação de Pearson</h3><div class="wide" id="mx"></div></div>
+        <div class="card"><h3>Perfil de tributos por região</h3><p class="sub">Participação de cada grupo na arrecadação da região.</p><div class="wide" id="cross"></div></div>
+      </div>
+    </section>
+
+    <section id="t8"><div class="card"><h3>Principais resultados</h3><ul id="concl"></ul></div></section>
+  </div>
+</main>
+</div>
+
+<script>
+const REG={AC:'Norte',AP:'Norte',AM:'Norte',PA:'Norte',RO:'Norte',RR:'Norte',TO:'Norte',AL:'Nordeste',BA:'Nordeste',CE:'Nordeste',MA:'Nordeste',PB:'Nordeste',PE:'Nordeste',PI:'Nordeste',RN:'Nordeste',SE:'Nordeste',DF:'Centro-Oeste',GO:'Centro-Oeste',MT:'Centro-Oeste',MS:'Centro-Oeste',ES:'Sudeste',MG:'Sudeste',RJ:'Sudeste',SP:'Sudeste',PR:'Sul',RS:'Sul',SC:'Sul'};
+const REGC={'Norte':'#0f6b6b','Nordeste':'#c98a1b','Centro-Oeste':'#7a6fb0','Sudeste':'#12263a','Sul':'#b3412e','Outros':'#9aa7b4'};
+const FAM=['IR','COFINS','PIS/PASEP','IPI','Importação','CSLL','Outros'];
+const PAL=['#12263a','#0f6b6b','#c98a1b','#b3412e','#7a6fb0','#3f8fb5','#9aa7b4'];
+const TT=[['Contexto e base','Tema, objetivos e fonte dos dados analisados.'],
+['Tratamento dos dados','Limpeza, padronização e transformação aplicadas antes das análises.'],
+['Panorama da arrecadação','Evolução no tempo, tributos principais e comparação entre estados e regiões.'],
+['Posição e tendência central','Onde está o centro dos dados: média, mediana, classe modal e posições relativas.'],
+['Dispersão e variabilidade','Quanto os valores se afastam do centro e como isso muda entre UFs.'],
+['Distribuição e valores atípicos','Forma da distribuição, frequências e observações fora do padrão.'],
+['Relações entre variáveis','Associação e correlação entre tributos e a arrecadação total.'],
+['Conclusões','Síntese dos resultados calculados.']];
+const $=i=>document.getElementById(i);
+const nf=d=>v=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const n0=nf(0),n2=nf(2),n3=nf(3);
+const brl=v=>{const a=Math.abs(v);let s;if(a>=1e12)s=n2(v/1e12)+' tri';else if(a>=1e9)s=n2(v/1e9)+' bi';else if(a>=1e6)s=n2(v/1e6)+' mi';else if(a>=1e3)s=n2(v/1e3)+' mil';else s=n2(v);return 'R$ '+s};
+const pc=v=>n2(v)+'%';
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const famOf=c=>{const u=c.toUpperCase();
+ if(/^IR(PF|PJ|RF)|IMPOSTO DE RENDA/.test(u))return'IR';
+ if(u.startsWith('COFINS'))return'COFINS';
+ if(u.includes('PIS'))return'PIS/PASEP';
+ if(u.startsWith('IPI'))return'IPI';
+ if(u.includes('IMPORTA'))return'Importação';
+ if(u.startsWith('CSLL'))return'CSLL';
+ return'Outros'};
+const kpi=(l,v,s)=>`<div class="kpi"><small>${l}</small><b>${v}</b><span>${s||''}</span></div>`;
+const tbl=(h,r,c)=>`<table class="${c||'num'}"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const note=(t,b)=>`<b>${t}</b>${b}`;
+
+Chart.defaults.font.family="'Source Sans 3',system-ui,sans-serif";
+Chart.defaults.color='#5b6b7b';Chart.defaults.borderColor='#e6ebf0';
+const CH={};
+function mk(id,cfg){if(CH[id])CH[id].destroy();cfg.options=Object.assign({responsive:true,maintainAspectRatio:false},cfg.options||{});CH[id]=new Chart($(id),cfg)}
+const logAx=t=>({type:'logarithmic',title:{display:true,text:t},ticks:{callback:v=>[1,2,5].includes(+String(v)[0])&&/^[125]0*$/.test(String(v))?brl(v):''}});
+
+/* ---------- estatística ---------- */
+const qt=(s,p)=>{const x=(s.length-1)*p,b=Math.floor(x),r=x-b;return s[b+1]!==undefined?s[b]+r*(s[b+1]-s[b]):s[b]};
+function stats(items){
+ const s=[...items].sort((a,b)=>a.val-b.val),v=s.map(d=>d.val),n=v.length,sum=v.reduce((a,b)=>a+b,0),mean=sum/n;
+ let m2=0,m3=0;for(const x of v){const d=x-mean;m2+=d*d;m3+=d*d*d}
+ const variance=n>1?m2/(n-1):0,sd=Math.sqrt(variance),q1=qt(v,.25),q3=qt(v,.75),iiq=q3-q1,hi=q3+1.5*iiq,lo=q1-1.5*iiq;
+ return{n,sum,mean,med:qt(v,.5),q1,q3,p10:qt(v,.1),p90:qt(v,.9),min:s[0],max:s[n-1],amp:v[n-1]-v[0],iiq,variance,sd,cv:mean?sd/Math.abs(mean)*100:0,skew:n>2&&sd?n/((n-1)*(n-2))*m3/sd**3:0,hi,lo,out:s.filter(d=>d.val>hi||d.val<lo).reverse()}}
+function pear(x,y){const n=x.length,mx=avg(x),my=avg(y);let a=0,b=0,c=0;for(let i=0;i<n;i++){const dx=x[i]-mx,dy=y[i]-my;a+=dx*dy;b+=dx*dx;c+=dy*dy}return a/Math.sqrt(b*c)}
+function hist(v){
+ const pos=v.filter(x=>x>0),np=v.length-pos.length;if(pos.length<2)return{bins:[],np};
+ const k=Math.max(4,Math.ceil(1+3.322*Math.log10(pos.length))),lg=pos.map(Math.log10);
+ let mn=Infinity,mx=-Infinity;for(const x of lg){if(x<mn)mn=x;if(x>mx)mx=x}
+ const w=(mx-mn)/k||1,bins=Array.from({length:k},(_,i)=>({lo:10**(mn+i*w),hi:10**(mn+(i+1)*w),fi:0}));
+ for(const x of lg)bins[Math.min(k-1,Math.floor((x-mn)/w))].fi++;return{bins,np}}
+const skewTxt=s=>Math.abs(s)<.5?'aproximadamente simétrica':(s>0?(s>1?'fortemente assimétrica à direita (cauda de valores altos)':'moderadamente assimétrica à direita'):(s<-1?'fortemente assimétrica à esquerda':'moderadamente assimétrica à esquerda'));
+const cvTxt=c=>c<15?'baixa variabilidade':c<30?'variabilidade moderada':'alta variabilidade (a média representa mal as unidades)';
+const rTxt=r=>{const a=Math.abs(r),f=a>=.9?'muito forte':a>=.7?'forte':a>=.4?'moderada':a>=.2?'fraca':'desprezível';return a<.2?f:f+' '+(r>0?'positiva':'negativa')};
+
+/* ---------- carga e preparação ---------- */
+let D=null;
+function build(wb,name){
+ const sn=wb.SheetNames.includes('Dados_Ajustados')?'Dados_Ajustados':wb.SheetNames[0];
+ const raw=XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:null});
+ if(!raw.length)throw new Error('A planilha está vazia.');
+ const cols=Object.keys(raw[0]),find=(...n)=>cols.find(c=>n.includes(c.trim().toLowerCase()));
+ const cUF=find('uf'),cAno=find('ano'),cMes=find('mês','mes'),cNum=find('mês_num','mes_num'),cTot=find('total_arrecadacao');
+ if(!cUF||!cAno)throw new Error('Não encontrei as colunas "UF" e "Ano" na planilha.');
+ const skip=new Set([cUF,cAno,cMes,cNum,cTot,find('regiao','região')].filter(Boolean));
+ const taxCols=cols.filter(c=>!skip.has(c)),cf=taxCols.map(famOf);
+ const qa={cel:0,nulos:0,neg:0,nn:0,dup:0,div:0,uf:0,st:0};
+ const seen=new Set(),rows=[];
+ for(const r of raw){
+  const uf=String(r[cUF]??'').trim().toUpperCase(),ano=parseInt(r[cAno],10);
+  if(!uf||!ano)continue;
+  const mn=cNum?parseInt(r[cNum],10)||0:0,f=Object.fromEntries(FAM.map(k=>[k,0]));let soma=0;
+  taxCols.forEach((c,i)=>{qa.cel++;let v=r[c];
+   if(v===null||v===''||v===undefined){qa.nulos++;return}
+   if(typeof v!=='number'){v=Number(String(v).replace(',','.'));if(isNaN(v)){qa.nn++;return}}
+   if(v<0)qa.neg++;soma+=v;f[cf[i]]+=v});
+  let t=r[cTot];if(t===null||t===''||t===undefined||isNaN(Number(t))){qa.st++;t=soma}else t=Number(t);
+  if(Math.abs(t-soma)>1)qa.div++;
+  const k=uf+'|'+ano+'|'+(mn||r[cMes]);if(seen.has(k))qa.dup++;seen.add(k);
+  if(!REG[uf])qa.uf++;
+  rows.push({uf,ano,mn,reg:REG[uf]||'Outros',total:t,f})}
+ if(!rows.length)throw new Error('Nenhuma linha válida (UF e Ano preenchidos).');
+ const byY={};rows.forEach(r=>{const o=byY[r.ano]||(byY[r.ano]={ano:r.ano,sum:0,m:new Set()});o.sum+=r.total;o.m.add(r.mn||r.uf+r.ano)});
+ const anual=Object.values(byY).sort((a,b)=>a.ano-b.ano).map(o=>({ano:o.ano,sum:o.sum,nm:o.m.size,full:o.m.size>=12}));
+ anual.forEach((o,i)=>{const p=anual[i-1];o.yoy=p&&o.full&&p.full&&p.sum?(o.sum/p.sum-1)*100:null;o.avgM=o.sum/o.nm});
+ const fy=anual.filter(o=>o.full),anoRef=(fy.length?fy[fy.length-1]:anual[anual.length-1]).ano;
+ const agg=(rs,kf,lf)=>{const m=new Map();for(const r of rs){const k=kf(r);let o=m.get(k);if(!o){o={label:lf(r),reg:r.reg,val:0,f:Object.fromEntries(FAM.map(x=>[x,0]))};m.set(k,o)}o.val+=r.total;FAM.forEach(x=>o.f[x]+=r.f[x])}return[...m.values()].sort((a,b)=>b.val-a.val)};
+ const sc={
+  mes:rows.map(r=>({label:`${r.uf} ${r.mn?String(r.mn).padStart(2,'0')+'/':''}${r.ano}`,uf:r.uf,reg:r.reg,val:r.total,f:r.f})),
+  uf:agg(rows,r=>r.uf,r=>r.uf),
+  ano:agg(rows.filter(r=>r.ano===anoRef),r=>r.uf,r=>r.uf)};
+ const famCols=FAM.map(k=>({k,n:cf.filter(x=>x===k).length,sum:sc.uf.reduce((a,d)=>a+d.f[k],0)}));
+ D={name,sn,nraw:raw.length,rows,cols:cols.length,ntax:taxCols.length,qa,anual,anoRef,sc,famCols,total:rows.reduce((a,r)=>a+r.total,0)};
+}
+
+/* ---------- renderização ---------- */
+const cur=()=>D.sc[$('scope').value];
+function byReg(items){const m={};items.forEach(d=>(m[d.reg]=m[d.reg]||[]).push({val:d.val}));return Object.entries(m).map(([r,a])=>({r,...stats(a)})).sort((a,b)=>b.sum-a.sum)}
+function r1(){
+ const y=D.anual,ufs=D.sc.uf.length;
+ $('k1').innerHTML=kpi('Arrecadação total',brl(D.total),'soma de todo o período')+kpi('Registros',n0(D.rows.length),'UF × mês')+kpi('Período',`${y[0].ano}–${y[y.length-1].ano}`,`${y.length} anos`)+kpi('Unidades da Federação',ufs,'em '+new Set(D.sc.uf.map(d=>d.reg)).size+' regiões')+kpi('Colunas de tributos',D.ntax,'em '+D.famCols.filter(f=>f.n).length+' grupos');
+ $('src1').innerHTML=`<p>Arquivo <b>${D.name}</b>, aba <b>${D.sn}</b>: ${n0(D.nraw)} linhas e ${D.cols} colunas. Cada linha traz a arrecadação de uma UF em um mês, discriminada por tributo, mais o total arrecadado.</p><p class="sub" style="margin:0">Valores nominais, em reais, sem correção por inflação. Todos os números deste painel são calculados no navegador a partir da planilha.</p>`}
+function r2(){
+ const q=D.qa,ok='<span class="ok">Sem ocorrências</span>',w=n=>n?`<span class="warn">${n0(n)}</span>`:ok;
+ $('qa').innerHTML=tbl(['Verificação','Resultado','Tratamento'],[
+  ['Linhas lidas / válidas',`${n0(D.nraw)} / ${n0(D.rows.length)}`,'Linhas sem UF ou ano são descartadas.'],
+  ['Células vazias nos tributos',w(q.nulos)+(q.nulos?` de ${n0(q.cel)}`:''),'Vazio é tratado como zero (sem arrecadação).'],
+  ['Valores não numéricos',w(q.nn),'Convertidos quando possível; caso contrário ignorados.'],
+  ['Valores negativos',`${n0(q.neg)} (${pc(q.neg/q.cel*100)} das células)`,'Mantidos: representam restituições e ajustes; removê-los superestimaria a arrecadação líquida.'],
+  ['Registros duplicados (UF + ano + mês)',w(q.dup),'Verificação de integridade da chave.'],
+  ['UF fora das 27 unidades',w(q.uf),'Classificadas como "Outros".'],
+  ['Total diferente da soma das colunas',w(q.div),'Usa-se o total informado na planilha.'],
+  ['Linhas sem total informado',w(q.st),'Total recalculado pela soma dos tributos.']],'');
+ $('tr').innerHTML=['<b>Padronização:</b> UF em maiúsculas e sem espaços; ano convertido para número.','<b>Tipagem:</b> todas as colunas de tributos tratadas como valores numéricos em reais.','<b>Regionalização:</b> cada UF associada a uma das cinco regiões.','<b>Agrupamento:</b> colunas de tributos reunidas em grupos (IR, COFINS, PIS/PASEP, IPI, Importação, CSLL e outros).','<b>Agregações:</b> totais por UF, por ano e por região, usados nas demais abas.','<b>Anos incompletos:</b> identificados (menos de 12 meses) e excluídos de variações e tendência.'].map(x=>`<li>${x}</li>`).join('');
+ const tf=D.famCols.reduce((a,f)=>a+f.sum,0);
+ $('famtbl').innerHTML=tbl(['Grupo','Colunas','Arrecadação','Part.'],D.famCols.filter(f=>f.n).map(f=>[f.k,f.n,brl(f.sum),pc(f.sum/tf*100)]))}
+function r3(){
+ const a=D.anual,fy=a.filter(o=>o.full),lf=fy[fy.length-1],ff=fy[0],uf=D.sc.uf;
+ const cagr=fy.length>1&&ff.sum>0?((lf.sum/ff.sum)**(1/(lf.ano-ff.ano))-1)*100:null;
+ const top3=uf.slice(0,3).reduce((s,d)=>s+d.val,0)/D.total*100;
+ $('k3').innerHTML=kpi('Último ano completo',lf?brl(lf.sum):'—',lf?String(lf.ano):'')+kpi('Variação no último ano',lf&&lf.yoy!=null?pc(lf.yoy):'—','sobre o ano anterior')+kpi('Crescimento médio anual',cagr==null?'—':pc(cagr),lf?`${ff.ano} a ${lf.ano} (nominal)`:'')+kpi('Maior arrecadadora',uf[0].label,pc(uf[0].val/D.total*100)+' do total')+kpi('Três maiores UFs',pc(top3),'concentração do total');
+ let sl=0,ic=0;if(fy.length>2){const mx=avg(fy.map(o=>o.ano)),my=avg(fy.map(o=>o.sum));let nu=0,de=0;fy.forEach(o=>{nu+=(o.ano-mx)*(o.sum-my);de+=(o.ano-mx)**2});sl=nu/de;ic=my-sl*mx}
+ mk('cA',{data:{labels:a.map(o=>o.ano),datasets:[{type:'bar',label:'Arrecadação (R$ bi)',data:a.map(o=>+(o.sum/1e9).toFixed(2)),backgroundColor:a.map(o=>o.full?PAL[1]:'#a9d0cd')},...(sl?[{type:'line',label:'Tendência linear (anos completos)',data:a.map(o=>o.full?+((ic+sl*o.ano)/1e9).toFixed(2):null),borderColor:PAL[2],borderDash:[6,4],pointRadius:0,spanGaps:true}]:[])]},options:{scales:{y:{title:{display:true,text:'R$ bilhões'}}}}});
+ const t10=uf.slice(0,10);
+ mk('cU',{type:'bar',data:{labels:t10.map(d=>d.label),datasets:[{label:'% do total',data:t10.map(d=>+(d.val/D.total*100).toFixed(2)),backgroundColor:t10.map(d=>REGC[d.reg])}]},options:{indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>pc(c.raw)+' · '+brl(t10[c.dataIndex].val)}}}}});
+ const fm=D.famCols.filter(f=>f.n&&f.sum>0),ft=fm.reduce((s,f)=>s+f.sum,0);
+ mk('cF',{type:'doughnut',data:{labels:fm.map(f=>f.k),datasets:[{data:fm.map(f=>f.sum),backgroundColor:fm.map(f=>PAL[FAM.indexOf(f.k)])}]},options:{plugins:{legend:{position:'right'},tooltip:{callbacks:{label:c=>`${c.label}: ${pc(c.raw/ft*100)} · ${brl(c.raw)}`}}}}});
+ $('regtbl').innerHTML=tbl(['Região','UFs','Arrecadação','Part.'],(()=>{const m={};D.sc.uf.forEach(d=>{const o=m[d.reg]||(m[d.reg]={n:0,s:0});o.n++;o.s+=d.val});return Object.entries(m).sort((x,y)=>y[1].s-x[1].s).map(([r,o])=>[r,o.n,brl(o.s),pc(o.s/D.total*100)])})());
+ $('anotbl').innerHTML=tbl(['Ano','Arrecadação','Média mensal','Var. anual'],a.map(o=>[o.ano+(o.full?'':` <small>(${o.nm} meses)</small>`),brl(o.sum),brl(o.avgM),o.yoy==null?'—':`<span style="color:${o.yoy<0?'var(--neg)':'var(--pri)'}">${(o.yoy>0?'+':'')+pc(o.yoy)}</span>`]))}
+function r4(){
+ const it=cur(),st=stats(it),h=hist(it.map(d=>d.val)),mb=h.bins.length?h.bins.reduce((m,b)=>b.fi>m.fi?b:m):null,rg=byReg(it);
+ const rat=st.med?st.mean/st.med:Infinity;
+ $('n4').innerHTML=note('Como interpretar',`A média (${brl(st.mean)}) é ${rat>1.25?`${n2(rat)} vez(es) a mediana (${brl(st.med)}): poucos valores muito altos puxam o centro para cima, e a mediana descreve melhor a unidade típica.`:`próxima da mediana (${brl(st.med)}), sinal de distribuição equilibrada em torno do centro.`} Os quartis dividem os dados em quatro partes: metade das observações fica entre ${brl(st.q1)} (Q1) e ${brl(st.q3)} (Q3).`);
+ $('k4').innerHTML=kpi('Média',brl(st.mean),`n = ${n0(st.n)}`)+kpi('Mediana (Q2)',brl(st.med),'50% abaixo, 50% acima')+kpi('Classe modal',mb?`${brl(mb.lo)} a ${brl(mb.hi)}`:'—',mb?`${n0(mb.fi)} observações`:'')+kpi('1º quartil (Q1)',brl(st.q1),'25% abaixo')+kpi('3º quartil (Q3)',brl(st.q3),'75% abaixo')+kpi('Percentil 10',brl(st.p10),'')+kpi('Percentil 90',brl(st.p90),'')+kpi('Mínimo',brl(st.min.val),st.min.label)+kpi('Máximo',brl(st.max.val),st.max.label);
+ mk('cP',{type:'bar',data:{labels:rg.map(r=>r.r),datasets:[{label:'Média',data:rg.map(r=>r.mean),backgroundColor:PAL[1]},{label:'Mediana',data:rg.map(r=>r.med),backgroundColor:PAL[2]}]},options:{scales:{y:{ticks:{callback:v=>brl(v)}}},plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+brl(c.raw)}}}}});
+ $('regpos').innerHTML=tbl(['Região','n','Média','Mediana','Máx.'],rg.map(r=>[r.r,n0(r.n),brl(r.mean),brl(r.med),brl(r.max.val)]))}
+function r5(){
+ const st=stats(cur());
+ $('n5').innerHTML=note('Como interpretar',`O desvio-padrão (${brl(st.sd)}) mede o afastamento típico em relação à média. O coeficiente de variação (CV = desvio ÷ média) é de ${pc(st.cv)}: ${cvTxt(st.cv)}. A distribuição é ${skewTxt(st.skew)} (assimetria = ${n2(st.skew)}). Como as UFs têm portes muito diferentes, a dispersão é naturalmente grande; os gráficos abaixo mostram onde ela se concentra.`);
+ $('k5').innerHTML=kpi('Amplitude',brl(st.amp),'máximo − mínimo')+kpi('Intervalo interquartil',brl(st.iiq),'Q3 − Q1')+kpi('Variância',`${st.variance.toExponential(2).replace('.',',').replace('e+',' × 10^')} R$²`,'em reais ao quadrado')+kpi('Desvio-padrão',brl(st.sd),'amostral')+kpi('Coeficiente de variação',pc(st.cv),cvTxt(st.cv))+kpi('Assimetria',n2(st.skew),skewTxt(st.skew));
+ const order=D.sc.uf.map(d=>d.label),ix=Object.fromEntries(order.map((u,i)=>[u,i])),regs=[...new Set(D.sc.mes.map(d=>d.reg))];
+ mk('cS',{type:'scatter',data:{datasets:regs.map(rg=>({label:rg,backgroundColor:REGC[rg]+'aa',pointRadius:1.8,data:D.sc.mes.filter(d=>d.reg===rg&&d.val>0).map((d,i)=>({x:ix[d.uf]+((i*37%100)/100-.5)*.7,y:d.val,l:d.label}))}))},options:{animation:false,scales:{x:{min:-.5,max:order.length-.5,ticks:{stepSize:1,autoSkip:false,maxRotation:90,font:{size:10},callback:v=>Number.isInteger(v)?order[v]:''},grid:{display:false}},y:logAx('Arrecadação mensal')},plugins:{tooltip:{callbacks:{label:c=>c.raw.l+': '+brl(c.raw.y)}}}}});
+ const m={};D.sc.mes.forEach(d=>(m[d.uf]=m[d.uf]||{reg:d.reg,a:[]}).a.push({val:d.val}));
+ const pu=Object.entries(m).map(([u,o])=>({u,reg:o.reg,...stats(o.a)})).filter(p=>p.mean>0&&p.sd>0);
+ const lo=Math.min(...pu.map(p=>Math.min(p.mean,p.sd))),hi=Math.max(...pu.map(p=>Math.max(p.mean,p.sd)));
+ mk('cM',{type:'scatter',data:{datasets:[...regs.map(rg=>({label:rg,backgroundColor:REGC[rg],pointRadius:5,data:pu.filter(p=>p.reg===rg).map(p=>({x:p.mean,y:p.sd,l:p.u}))})),{type:'line',label:'CV = 100%',data:[{x:lo,y:lo},{x:hi,y:hi}],borderColor:'#9aa7b4',borderDash:[5,4],pointRadius:0}]},options:{scales:{x:logAx('Média mensal'),y:logAx('Desvio-padrão mensal')},plugins:{tooltip:{callbacks:{label:c=>c.raw.l?`${c.raw.l}: média ${brl(c.raw.x)}, DP ${brl(c.raw.y)}, CV ${pc(c.raw.y/c.raw.x*100)}`:'CV = 100%'}}}}});
+ $('regdis').innerHTML=tbl(['Região','Média','Desvio-padrão','CV'],byReg(cur()).map(r=>[r.r,brl(r.mean),brl(r.sd),pc(r.cv)]))}
+function r6(){
+ const it=cur(),st=stats(it),v=it.map(d=>d.val),h=hist(v),b=h.bins,mi=b.length?b.reduce((m,x,i)=>x.fi>b[m].fi?i:m,0):-1;
+ $('n6').innerHTML=note('Como interpretar',`Os valores de arrecadação se concentram em ${b.length?`${brl(b[mi].lo)} a ${brl(b[mi].hi)}`:'—'} e a distribuição é ${skewTxt(st.skew)}. Por isso as classes do histograma crescem em escala logarítmica: com classes de mesma largura, quase tudo cairia na primeira barra. Pelo critério de Tukey, são atípicos os valores fora de [Q1 − 1,5 × IIQ; Q3 + 1,5 × IIQ]: encontramos <b>${n0(st.out.length)}</b> de ${n0(st.n)} (${pc(st.out.length/st.n*100)}).`);
+ if(b.length)mk('cH',{type:'bar',data:{labels:b.map(x=>brl(x.lo)+' – '+brl(x.hi)),datasets:[{label:'Frequência',data:b.map(x=>x.fi),backgroundColor:b.map((x,i)=>i===mi?PAL[2]:PAL[1])}]},options:{plugins:{legend:{display:false}},scales:{x:{ticks:{maxRotation:60,font:{size:10}}},y:{title:{display:true,text:'Frequência'}}}}});
+ let ac=0;const rows=b.map(x=>{ac+=x.fi;return[`${brl(x.lo)} a ${brl(x.hi)}`,n0(x.fi),pc(x.fi/v.length*100),pc(ac/v.length*100)]});
+ if(h.np)rows.unshift(['Zero ou negativo',n0(h.np),pc(h.np/v.length*100),'—']);
+ $('freq').innerHTML=tbl(['Classe','fi','fr','Fac'],rows);
+ $('fence').textContent=`Limite inferior: ${brl(st.lo)} · Limite superior: ${brl(st.hi)} · IIQ: ${brl(st.iiq)}`;
+ const med=st.med;$('outs').innerHTML=st.out.length?tbl(['Observação','Valor','Múltiplo da mediana'],st.out.slice(0,12).map(d=>[d.label,brl(d.val),med>0?n2(d.val/med)+'×':'—']))+(st.out.length>12?`<p class="sub">Mostrando 12 de ${n0(st.out.length)}.</p>`:''):'<p>Nenhum valor atípico nesta unidade de análise.</p>'}
+function popSel(){
+ const opts=['Total',...D.famCols.filter(f=>f.n&&f.sum!==0).map(f=>f.k)];
+ const o=opts.map(k=>`<option value="${k}">${k==='Total'?'Arrecadação total':k}</option>`).join('');
+ $('px').innerHTML=o;$('py').innerHTML=o;$('px').value=opts.includes('COFINS')?'COFINS':opts[0];$('py').value=opts.includes('IR')?'IR':opts[Math.min(1,opts.length-1)]}
+const gv=(d,k)=>k==='Total'?d.val:d.f[k];
+function r7(){
+ const it=cur(),a=$('px').value,b=$('py').value,lg=$('plog').checked;
+ let pts=it.map(d=>({x:gv(d,a),y:gv(d,b),l:d.label,r:d.reg}));if(lg)pts=pts.filter(p=>p.x>0&&p.y>0);
+ if(pts.length<3){$('k7').innerHTML='<p>Poucos pontos para calcular a correlação.</p>';return}
+ const t=lg?Math.log10:x=>x,inv=lg?x=>10**x:x=>x,X=pts.map(p=>t(p.x)),Y=pts.map(p=>t(p.y)),r=pear(X,Y),mx=avg(X),my=avg(Y);
+ let nu=0,de=0;X.forEach((x,i)=>{nu+=(x-mx)*(Y[i]-my);de+=(x-mx)**2});const sl=nu/de,ic=my-sl*mx;
+ let x0=Infinity,x1=-Infinity;pts.forEach(p=>{if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x});
+ const regs=[...new Set(pts.map(p=>p.r))],lb=k=>k==='Total'?'Arrecadação total':k;
+ mk('cR',{type:'scatter',data:{datasets:[...regs.map(rg=>({label:rg,backgroundColor:REGC[rg]+(pts.length>200?'88':''),pointRadius:pts.length>200?2:6,data:pts.filter(p=>p.r===rg)})),{type:'line',label:'Reta de regressão',data:[{x:x0,y:inv(ic+sl*t(x0))},{x:x1,y:inv(ic+sl*t(x1))}],borderColor:PAL[3],borderWidth:2,pointRadius:0}]},options:{animation:pts.length<500,scales:{x:lg?logAx(lb(a)):{title:{display:true,text:lb(a)},ticks:{callback:v=>brl(v)}},y:lg?logAx(lb(b)):{title:{display:true,text:lb(b)},ticks:{callback:v=>brl(v)}}},plugins:{tooltip:{callbacks:{label:c=>c.raw.l?`${c.raw.l}: X ${brl(c.raw.x)} · Y ${brl(c.raw.y)}`:'Reta de regressão'}}}}});
+ $('k7').innerHTML=kpi('Correlação de Pearson (r)',n3(r),rTxt(r))+kpi('Determinação (r²)',pc(r*r*100),'variação de Y explicada por X')+kpi(lg?'Elasticidade (inclinação)':'Inclinação',n3(sl),lg?'+1% em X ≈ +'+n2(sl)+'% em Y':'R$ de Y por R$ de X')+kpi('Pontos (n)',n0(pts.length),lg?'escala log: só valores > 0':'');
+ $('n7').innerHTML=note('Como interpretar',`O coeficiente r varia de −1 a +1: perto de +1, as duas variáveis crescem juntas; perto de 0, não há associação linear. Entre <b>${lb(a)}</b> e <b>${lb(b)}</b>, r = ${n3(r)} (${rTxt(r)}). Correlação não implica causa: tributos de UFs grandes tendem a ser altos em conjunto simplesmente por causa do tamanho da economia local.`)}
+function r7b(){
+ const it=cur(),vars=['Total',...D.famCols.filter(f=>f.n&&f.sum!==0).map(f=>f.k)],lb=k=>k==='Total'?'Total':k;
+ const vec=k=>it.map(d=>gv(d,k));
+ const cell=r=>{const a=Math.abs(r);return`<td style="text-align:center;background:${r>=0?`rgba(15,107,107,${a*.7})`:`rgba(179,65,46,${a*.7})`};color:${a>.55?'#fff':'inherit'}">${n2(r)}</td>`};
+ $('mx').innerHTML=`<table><thead><tr><th></th>${vars.map(k=>`<th style="text-align:center">${lb(k)}</th>`).join('')}</tr></thead><tbody>${vars.map(a=>`<tr><th>${lb(a)}</th>${vars.map(b=>cell(a===b?1:pear(vec(a),vec(b)))).join('')}</tr>`).join('')}</tbody></table>`;
+ const fm=D.famCols.filter(f=>f.n&&f.sum!==0).map(f=>f.k),m={};
+ D.sc.uf.forEach(d=>{const o=m[d.reg]||(m[d.reg]={s:0,f:Object.fromEntries(fm.map(k=>[k,0]))});fm.forEach(k=>{o.f[k]+=d.f[k];o.s+=d.f[k]})});
+ $('cross').innerHTML=`<table><thead><tr><th>Região</th>${fm.map(k=>`<th style="text-align:center">${k}</th>`).join('')}</tr></thead><tbody>${Object.entries(m).sort((x,y)=>y[1].s-x[1].s).map(([r,o])=>`<tr><th>${r}</th>${fm.map(k=>{const p=o.s?o.f[k]/o.s*100:0;return`<td style="text-align:center;background:rgba(201,138,27,${Math.max(0,Math.min(p,70))/100});">${pc(p)}</td>`}).join('')}</tr>`).join('')}</tbody></table>`}
+function r8(){
+ const a=D.anual,fy=a.filter(o=>o.full),lf=fy[fy.length-1],ff=fy[0],uf=D.sc.uf,su=stats(uf),L=[];
+ L.push(`<b>Volume:</b> a base soma ${brl(D.total)} entre ${a[0].ano} e ${a[a.length-1].ano}, em ${n0(D.rows.length)} registros de ${uf.length} UFs.`);
+ if(fy.length>1&&ff.sum>0){const c=((lf.sum/ff.sum)**(1/(lf.ano-ff.ano))-1)*100;L.push(`<b>Tendência:</b> entre ${ff.ano} e ${lf.ano} a arrecadação cresceu ${pc(c)} ao ano em média (valores nominais)${lf.yoy!=null?`; em ${lf.ano} a variação foi de ${pc(lf.yoy)}`:''}.`)}
+ const best=fy.filter(o=>o.yoy!=null);if(best.length){const mx=best.reduce((m,o)=>o.yoy>m.yoy?o:m),mn=best.reduce((m,o)=>o.yoy<m.yoy?o:m);L.push(`<b>Variações extremas:</b> maior alta anual em ${mx.ano} (${pc(mx.yoy)}) e menor variação em ${mn.ano} (${pc(mn.yoy)}).`)}
+ const t3=uf.slice(0,3);L.push(`<b>Concentração:</b> ${t3.map(d=>d.label).join(', ')} respondem por ${pc(t3.reduce((s,d)=>s+d.val,0)/D.total*100)} do total; ${uf[0].label} sozinha tem ${pc(uf[0].val/D.total*100)}.`);
+ const rg=byReg(uf);L.push(`<b>Regiões:</b> a região ${rg[0].r} lidera, com ${pc(rg[0].sum/D.total*100)} da arrecadação${rg.length>1?`; ${rg[rg.length-1].r} tem a menor participação (${pc(rg[rg.length-1].sum/D.total*100)})`:''}.`);
+ const fm=D.famCols.filter(f=>f.n&&f.sum>0).sort((x,y)=>y.sum-x.sum),ft=fm.reduce((s,f)=>s+f.sum,0);if(fm.length)L.push(`<b>Tributos:</b> ${fm[0].k} é o maior grupo (${pc(fm[0].sum/ft*100)})${fm[1]?`, seguido de ${fm[1].k} (${pc(fm[1].sum/ft*100)})`:''}.`);
+ L.push(`<b>Distribuição entre UFs:</b> média de ${brl(su.mean)} contra mediana de ${brl(su.med)}, CV de ${pc(su.cv)} e ${su.out.length} UF(s) atípica(s)${su.out.length?` (${su.out.slice(0,4).map(d=>d.label).join(', ')})`:''}. A distribuição é ${skewTxt(su.skew)}.`);
+ const vs=['Total',...fm.map(f=>f.k)];let bp=null;for(let i=0;i<vs.length;i++)for(let j=i+1;j<vs.length;j++){const r=pear(uf.map(d=>gv(d,vs[i])),uf.map(d=>gv(d,vs[j])));if(!isNaN(r)&&(!bp||Math.abs(r)>Math.abs(bp.r)))bp={r,a:vs[i],b:vs[j]}}
+ if(bp)L.push(`<b>Relações:</b> entre as UFs, a associação mais forte é entre ${bp.a==='Total'?'a arrecadação total':bp.a} e ${bp.b==='Total'?'a arrecadação total':bp.b} (r = ${n2(bp.r)}). Essas correlações refletem sobretudo o porte econômico de cada UF.`);
+ L.push(`<b>Limitações:</b> valores nominais, sem deflação, e sem indicador per capita, pois a base não traz população por UF.`);
+ $('concl').innerHTML=L.map(x=>`<li>${x}</li>`).join('')}
+
+function renderScope(){r4();r5();r6();r7();r7b()}
+function renderAll(){
+ $('scope').innerHTML=`<option value="uf">Total acumulado por UF</option><option value="ano">${D.anoRef} por UF</option><option value="mes">Observações mensais (UF × mês)</option>`;
+ popSel();r1();r2();r3();renderScope();r8();
+ $('empty').style.display='none';$('content').style.display='block';
+ $('st').textContent=`${D.name}: ${n0(D.rows.length)} linhas, ${D.cols} colunas`;show(1)}
+
+/* ---------- navegação e carga ---------- */
+function show(i){
+ document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='t'+i));
+ document.querySelectorAll('#tabs button').forEach((b,k)=>b.classList.toggle('on',k===i-1));
+ $('ttl').textContent=TT[i-1][0];$('sub').textContent=TT[i-1][1];
+ $('scopebar').style.visibility=i>=4&&i<=7?'visible':'hidden';
+ setTimeout(()=>Object.values(CH).forEach(c=>c.resize()),30)}
+$('tabs').innerHTML=TT.map((t,i)=>`<button data-i="${i+1}">${t[0]}</button>`).join('');
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&D)show(+b.dataset.i)});
+$('scope').addEventListener('change',renderScope);
+['px','py','plog'].forEach(id=>$(id).addEventListener('change',r7));
+function fail(msg){$('content').style.display='none';$('empty').style.display='block';$('st').textContent='Sem dados carregados';
+ $('empty').innerHTML=`<h3>Não foi possível carregar a planilha</h3><p>${msg}</p><p>Para abrir os dados, use <b>Carregar outra planilha</b> no menu e selecione o arquivo <code>arrecadacao-estado-tratado.xlsx</code>. Para o carregamento automático, deixe o arquivo na mesma pasta do <code>index.html</code> e abra a página por um servidor (como o GitHub Pages), não direto do disco.</p>`}
+function load(buf,name){try{build(XLSX.read(new Uint8Array(buf),{type:'array'}),name);renderAll()}catch(e){fail(e.message)}}
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>load(ev.target.result,f.name);r.readAsArrayBuffer(f)});
+fetch('arrecadacao-estado-tratado.xlsx').then(r=>{if(!r.ok)throw new Error('Arquivo arrecadacao-estado-tratado.xlsx não encontrado ao lado da página.');return r.arrayBuffer()}).then(b=>load(b,'arrecadacao-estado-tratado.xlsx')).catch(e=>fail(e.message));
+</script>
+</body>
+</html>
